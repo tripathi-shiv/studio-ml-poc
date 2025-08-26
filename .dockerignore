@@ -15,7 +15,6 @@
 !*.sh
 
 !data/server/models
-!shared_volume
 
 # Exclude specific requirements if necessary
 # requirements-test.txt (Uncomment if you decide to exclude this)

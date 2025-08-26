@@ -38,9 +38,15 @@ class DeepForestModel(LabelStudioMLBase):
                 return Image.open(image_bytes).convert("RGB")
 
             else:
-                # Local file path
-                _img_url = 'label-studio'
-                return Image.open(image_url).convert("RGB")
+                # Local file path - resolve relative to shared volume
+                if image_url.startswith('/'):
+                    # Absolute path
+                    return Image.open(image_url).convert("RGB")
+                else:
+                    # Relative path - assume it's relative to /data (shared volume)
+                    resolved_path = os.path.join('/data', image_url.lstrip('/'))
+                    logger.info(f"Resolving local path: {image_url} -> {resolved_path}")
+                    return Image.open(resolved_path).convert("RGB")
 
         except Exception as e:
             logger.error(f"❌ Failed to load image: {image_url}, error: {e}")

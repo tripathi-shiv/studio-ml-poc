@@ -4,7 +4,7 @@ services:
   label-studio:
     image: heartexlabs/label-studio:latest
     volumes:
-      - ./shared_volume:/data
+      - ./shared_volume:/label-studio/data
     ports:
       - "8080:8080"
 
@@ -22,12 +22,12 @@ services:
       - MODEL_DIR=/data/models
       - PYTHONUNBUFFERED=1
       - LABEL_STUDIO_URL=http://label-studio:8080   # internal docker DNS
-      - LABEL_STUDIO_API_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0b2tlbl90eXBlIjoicmVmcmVzaCIsImV4cCI6ODA2MzM3ODg5NiwiaWF0IjoxNzU2MTc4ODk2LCJqdGkiOiJmZDc3MzUwMDdiMWE0ZDg2OGMyZWUwOWE5YmRkM2VlNiIsInVzZXJfaWQiOjF9.8bLUxTN59jqfBN-lStRZ8B4-e1GVMyhcVMwjI6OCMrY
+      - LABEL_STUDIO_API_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0b2tlbl90eXBlIjoicmVmcmVzaCIsImV4cCI6ODA2MzM5MDkyOCwiaWF0IjoxNzU2MTkwOTI4LCJqdGkiOiI3NDJmMDkzYmY2ZTM0OTA1OTE2MjhhOWY2YjIyMDUxZSIsInVzZXJfaWQiOjF9.xm-5GEEo-Kt-Q7SifnevevaTmzkVcnU_bcznAl7GjlY
     ports:
       - "9090:9090"
     volumes:
-      - ./shared_volume:/app:rw
-      - ./data/server:/data:rw
+      - ./shared_volume:/data:rw
+      - ./data/server:/data/server:rw
     depends_on:
       - label-studio
     command: >
@@ -36,4 +36,5 @@ services:
                --workers 1
                --threads 8
                --timeout 0
+               --env MODEL_DIR=/data/models
                _wsgi:app
