@@ -1,0 +1,109 @@
+import os
+import io
+import base64
+import requests
+import numpy as np
+from PIL import Image
+from label_studio_ml.model import LabelStudioMLBase
+from deepforest import main as deepforest_main
+import logging
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+class DeepForestModel(LabelStudioMLBase):
+    def __init__(self, **kwargs):
+        super(DeepForestModel, self).__init__(**kwargs)
+
+        # Load pretrained deepforest model
+        logger.info("🚀 Initializing DeepForest model...")
+        self.model = deepforest_main.deepforest()
+        self.model.load_model(model_name="weecology/deepforest-tree", revision="main")
+        logger.info("✅ DeepForest model loaded successfully.")
+
+    def _load_image(self, image_url):
+        """Load image from base64, http(s), or local path."""
+        try:
+            if image_url.startswith("data:image"):
+                # Base64 encoded
+                header, encoded = image_url.split(",", 1)
+                image_bytes = base64.b64decode(encoded)
+                return Image.open(io.BytesIO(image_bytes)).convert("RGB")
+
+            elif image_url.startswith("http"):
+                # Download from URL
+                response = requests.get(image_url, timeout=10)
+                response.raise_for_status()
+                image_bytes = io.BytesIO(response.content)
+                return Image.open(image_bytes).convert("RGB")
+
+            else:
+                # Local file path
+                _img_url = 'label-studio'
+                return Image.open(image_url).convert("RGB")
+
+        except Exception as e:
+            logger.error(f"❌ Failed to load image: {image_url}, error: {e}")
+            return None
+
+    def predict(self, tasks, **kwargs):
+
+
+        results = []
+
+        logger.info(f"📌 Starting prediction for {len(tasks)} task(s).")
+
+        for i, task in enumerate(tasks, start=1):
+            image_url = task["data"].get("image")
+            logger.info(f"[Task {i}] 📂 Processing image: {image_url}")
+
+            # Load image
+            image = self._load_image(image_url)
+            if image is None:
+                logger.warning(f"[Task {i}] ⚠️ Skipping task due to image load failure.")
+                results.append({"result": []})
+                continue
+
+            # Save temporarily because DeepForest requires a file path
+            temp_path = "/tmp/temp_image.png"
+            image.save(temp_path)
+
+            # Run prediction
+            try:
+                boxes = self.model.predict_image(path=temp_path, return_plot=False)
+            except Exception as e:
+                logger.error(f"[Task {i}] ❌ Prediction failed: {e}")
+                results.append({"result": []})
+                continue
+
+            if boxes is None or boxes.empty:
+                logger.warning(f"[Task {i}] ⚠️ No bounding boxes detected.")
+                results.append({"result": []})
+                continue
+
+            logger.info(f"[Task {i}] ✅ Detected {len(boxes)} bounding box(es).")
+
+            predictions = []
+            for _, row in boxes.iterrows():
+                predictions.append({
+                    "from_name": "label",
+                    "to_name": "image",
+                    "type": "rectanglelabels",
+                    "value": {
+                        "x": row["xmin"] / image.width * 100,
+                        "y": row["ymin"] / image.height * 100,
+                        "width": (row["xmax"] - row["xmin"]) / image.width * 100,
+                        "height": (row["ymax"] - row["ymin"]) / image.height * 100,
+                        "rectanglelabels": ["Tree"]
+                    },
+                    "score": float(row["score"])
+                })
+
+            results.append({"result": predictions})
+
+        logger.info("🏁 Prediction finished for all tasks.")
+        return results
+
+    def fit(self, completions, workdir=None, **kwargs):
+        logger.info("⚙️ Training not implemented, using pretrained model only.")
+        return {}
