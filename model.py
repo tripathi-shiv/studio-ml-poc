@@ -23,14 +23,17 @@ class DeepForestModel(LabelStudioMLBase):
 
     def _load_image(self, image_url):
         """Load image from base64, http(s), or local path."""
+        logger.info(f"🔍 Starting _load_image with URL: {image_url}")
         try:
             if image_url.startswith("data:image"):
+                logger.info("📝 Processing base64 encoded image")
                 # Base64 encoded
                 header, encoded = image_url.split(",", 1)
                 image_bytes = base64.b64decode(encoded)
                 return Image.open(io.BytesIO(image_bytes)).convert("RGB")
 
             elif image_url.startswith("http"):
+                logger.info("🌐 Processing HTTP URL image")
                 # Download from URL
                 response = requests.get(image_url, timeout=10)
                 response.raise_for_status()
@@ -38,14 +41,44 @@ class DeepForestModel(LabelStudioMLBase):
                 return Image.open(image_bytes).convert("RGB")
 
             else:
+                logger.info("📁 Processing local file path")
                 # Local file path - resolve relative to shared volume
                 if image_url.startswith('/'):
-                    # Absolute path
-                    return Image.open(image_url).convert("RGB")
+                    logger.info(f"📍 Absolute path detected: {image_url}")
+                    # Absolute path - check if it's a Label Studio upload path
+                    if '/upload/' in image_url:
+                        logger.info("🔄 Detected Label Studio upload path, attempting conversion")
+                        # Convert /data/upload/1/filename.png to /data/media/upload/1/filename.png
+                        # This handles the Label Studio media directory structure
+                        path_parts = image_url.split('/upload/')
+                        if len(path_parts) == 2:
+                            resolved_path = f"/data/media/upload/{path_parts[1]}"
+                            logger.info(f"🔄 Converting Label Studio path: {image_url} -> {resolved_path}")
+                            try:
+                                return Image.open(resolved_path).convert("RGB")
+                            except FileNotFoundError as e:
+                                logger.error(f"❌ Media path not found: {resolved_path}, error: {e}")
+                                raise
+                    # Try original path first
+                    logger.info(f"🔍 Trying original path: {image_url}")
+                    try:
+                        return Image.open(image_url).convert("RGB")
+                    except FileNotFoundError as e:
+                        logger.warning(f"⚠️ Original path failed: {image_url}, error: {e}")
+                        # If original path fails, try with media prefix
+                        if image_url.startswith('/data/'):
+                            media_path = image_url.replace('/data/', '/data/media/')
+                            logger.info(f"🔄 Trying media path: {image_url} -> {media_path}")
+                            try:
+                                return Image.open(media_path).convert("RGB")
+                            except FileNotFoundError as e2:
+                                logger.error(f"❌ Media path also failed: {media_path}, error: {e2}")
+                                raise e2
+                        raise
                 else:
                     # Relative path - assume it's relative to /data (shared volume)
                     resolved_path = os.path.join('/data', image_url.lstrip('/'))
-                    logger.info(f"Resolving local path: {image_url} -> {resolved_path}")
+                    logger.info(f"📂 Resolving relative path: {image_url} -> {resolved_path}")
                     return Image.open(resolved_path).convert("RGB")
 
         except Exception as e:
